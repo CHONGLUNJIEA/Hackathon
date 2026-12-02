@@ -1,0 +1,5 @@
+exception\LowCreditScoreException.class
+exception\SlotConflictException.class
+model\Facility.class
+com\mycompany\hackathon\Hackathon.class
+model\Bookable.class
