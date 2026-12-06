@@ -1,11 +1,11 @@
 # Smart Campus Facility Booking System
 
-The Java application is in `Hackathon/src/main/java`. It uses JDK APIs only and
-plain arrays for runtime storage and request parameters.
+The Java application uses JDK APIs only and fixed arrays for runtime storage
+and request parameters.
 
 ## Compile and run
 
-From the `Hackathon` directory, compile with JDK 25:
+From the `full backend` directory, compile with JDK 25:
 
 ```powershell
 $sources = Get-ChildItem .\src\main\java -Recurse -Filter *.java |
@@ -17,11 +17,12 @@ java -cp out api.BookingHttpServer
 The API listens on port `8080`. Run the console demonstration in another
 terminal with `java -cp out main.ConsoleDemoTest`.
 
-The server creates `data/facilities.txt`, `data/students.txt`, and
-`data/bookings.txt` for persistence. AI recommendations are optional; add
-`API_KEY`, `API_URL`, and `MODEL` entries to a local `config.txt` to enable them.
-Without that file, the booking service uses its deterministic recommendation
-fallback.
+The server creates `data/facilities.txt`, `data/students.txt`,
+`data/bookings.txt`, and `data/credit_history.txt` for persistence. It seeds
+students `S001` through `S999` when they are missing. AI recommendations are
+optional; add `API_KEY`, `API_URL`, and `MODEL` entries to a local `config.txt`
+to enable them. Without that file, the booking service uses its deterministic
+recommendation fallback.
 
 ## API endpoints
 
@@ -32,3 +33,5 @@ fallback.
 - `POST /api/simulate-timeout`
 - `GET /api/stats`
 - `GET /api/ai-insights`
+- `GET /api/student?studentId=S001`
+- `POST /api/admin/credit` (`studentId`, `newScore`, optional `reason`)

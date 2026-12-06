@@ -86,6 +86,22 @@ public class ConsoleDemoTest {
 
         System.out.println("\n[6] Final system statistics");
         System.out.println("Output: " + manager.getSystemStatsJson());
+
+        System.out.println("\n[7] Credit history and admin adjustment");
+        String studentDetails = manager.getStudentDetailsJson("S001");
+        if (!studentDetails.contains("\"delta\":-15")
+                || !studentDetails.contains(noShowBooking.getBookingId())) {
+            throw new IllegalStateException(
+                    "S001 details do not contain the no-show credit history.");
+        }
+        System.out.println("S001 credit history verified: " + studentDetails);
+        String updatedStudent = manager.updateStudentCreditScore(
+                "S002", 85, "Appeal approved");
+        if (manager.getStudentCreditScore("S002") != 85) {
+            throw new IllegalStateException(
+                    "Admin credit adjustment did not update S002's score.");
+        }
+        System.out.println("S002 credit score updated to 85: " + updatedStudent);
     }
 
     private static String findBookingStatus(BookingManager manager, String bookingId) {
@@ -101,10 +117,15 @@ public class ConsoleDemoTest {
     private static final class DemoStorageManager extends FileStorageManager {
         private final Facility[] facilities = new Facility[50];
         private int facilityCount;
-        private final Student[] students = new Student[200];
+        private final Student[] students = new Student[1000];
         private int studentCount;
         private final Booking[] bookings = new Booking[500];
         private int bookingCount;
+        private final String[] historyStudentIds = new String[2000];
+        private final String[] historyTimestamps = new String[2000];
+        private final int[] historyDeltas = new int[2000];
+        private final String[] historyReasons = new String[2000];
+        private int historyCount;
 
         private DemoStorageManager() throws IOException {
             students[studentCount++] = new Student("S003", "Alex", 100);
@@ -135,6 +156,37 @@ public class ConsoleDemoTest {
                 result[i] = bookings[i];
             }
             return result;
+        }
+
+        @Override
+        public int loadCreditHistory(
+                String[] studentIds,
+                String[] timestamps,
+                int[] deltas,
+                String[] reasons) {
+            for (int i = 0; i < historyCount; i++) {
+                studentIds[i] = historyStudentIds[i];
+                timestamps[i] = historyTimestamps[i];
+                deltas[i] = historyDeltas[i];
+                reasons[i] = historyReasons[i];
+            }
+            return historyCount;
+        }
+
+        @Override
+        public void saveCreditHistory(
+                String[] studentIds,
+                String[] timestamps,
+                int[] deltas,
+                String[] reasons,
+                int count) {
+            historyCount = Math.min(count, 2000);
+            for (int i = 0; i < historyCount; i++) {
+                historyStudentIds[i] = studentIds[i];
+                historyTimestamps[i] = timestamps[i];
+                historyDeltas[i] = deltas[i];
+                historyReasons[i] = reasons[i];
+            }
         }
 
         @Override

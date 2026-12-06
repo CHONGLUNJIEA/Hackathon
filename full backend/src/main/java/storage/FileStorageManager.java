@@ -22,9 +22,12 @@ public class FileStorageManager {
             DATA_DIR + File.separator + "bookings.txt";
     private static final String STUDENT_FILE =
             DATA_DIR + File.separator + "students.txt";
+    private static final String CREDIT_HISTORY_FILE =
+            DATA_DIR + File.separator + "credit_history.txt";
     private static final int MAX_FACILITIES = 50;
-    private static final int MAX_STUDENTS = 200;
+    private static final int MAX_STUDENTS = 1000;
     private static final int MAX_BOOKINGS = 500;
+    private static final int MAX_CREDIT_HISTORY = 2000;
 
     public FileStorageManager() throws IOException {
         File directory = new File(DATA_DIR);
@@ -183,6 +186,148 @@ public class FileStorageManager {
             }
         }
         return copyStudents(students, count);
+    }
+
+    public int loadCreditHistory(
+            String[] studentIds,
+            String[] timestamps,
+            int[] deltas,
+            String[] reasons
+    ) throws IOException {
+        validateCreditHistoryArrays(studentIds, timestamps, deltas, reasons);
+        File file = new File(CREDIT_HISTORY_FILE);
+        if (!file.exists()) {
+            return 0;
+        }
+
+        int count = 0;
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line;
+            int lineNumber = 0;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
+                if (count >= MAX_CREDIT_HISTORY) {
+                    throw new IOException("Credit history file exceeds capacity of "
+                            + MAX_CREDIT_HISTORY + " rows.");
+                }
+                String[] fields = parseCreditHistoryRow(line, lineNumber);
+                studentIds[count] = fields[0];
+                timestamps[count] = fields[1];
+                deltas[count] = parseInteger(fields[2], CREDIT_HISTORY_FILE, lineNumber);
+                reasons[count] = fields[3];
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public void saveCreditHistory(
+            String[] studentIds,
+            String[] timestamps,
+            int[] deltas,
+            String[] reasons,
+            int historyCount
+    ) throws IOException {
+        validateCreditHistoryArrays(studentIds, timestamps, deltas, reasons);
+        if (historyCount < 0 || historyCount > MAX_CREDIT_HISTORY) {
+            throw new IOException("Invalid credit history item count.");
+        }
+        try (BufferedWriter writer =
+                     new BufferedWriter(new FileWriter(CREDIT_HISTORY_FILE))) {
+            for (int i = 0; i < historyCount; i++) {
+                if (studentIds[i] == null || timestamps[i] == null || reasons[i] == null) {
+                    throw new IOException(
+                            "Credit history contains an empty field at row " + (i + 1));
+                }
+                writer.write(escapeHistoryField(studentIds[i]));
+                writer.write('|');
+                writer.write(escapeHistoryField(timestamps[i]));
+                writer.write('|');
+                writer.write(Integer.toString(deltas[i]));
+                writer.write('|');
+                writer.write(escapeHistoryField(reasons[i]));
+                writer.newLine();
+            }
+        }
+    }
+
+    private void validateCreditHistoryArrays(
+            String[] studentIds, String[] timestamps, int[] deltas, String[] reasons)
+            throws IOException {
+        if (studentIds == null || timestamps == null || deltas == null || reasons == null
+                || studentIds.length < MAX_CREDIT_HISTORY
+                || timestamps.length < MAX_CREDIT_HISTORY
+                || deltas.length < MAX_CREDIT_HISTORY
+                || reasons.length < MAX_CREDIT_HISTORY) {
+            throw new IOException("Credit history arrays must have capacity of "
+                    + MAX_CREDIT_HISTORY + ".");
+        }
+    }
+
+    private String[] parseCreditHistoryRow(String line, int lineNumber)
+            throws IOException {
+        String[] fields = new String[4];
+        int fieldCount = 0;
+        StringBuilder field = new StringBuilder();
+        boolean escaped = false;
+        for (int i = 0; i < line.length(); i++) {
+            char character = line.charAt(i);
+            if (escaped) {
+                if (character == 'n') {
+                    field.append('\n');
+                } else if (character == 'r') {
+                    field.append('\r');
+                } else if (character == '|' || character == '\\') {
+                    field.append(character);
+                } else {
+                    throw invalidRow(CREDIT_HISTORY_FILE, lineNumber,
+                            "invalid escape sequence");
+                }
+                escaped = false;
+            } else if (character == '\\') {
+                escaped = true;
+            } else if (character == '|') {
+                if (fieldCount >= fields.length - 1) {
+                    throw invalidRow(CREDIT_HISTORY_FILE, lineNumber,
+                            "expected 4 fields");
+                }
+                fields[fieldCount++] = field.toString();
+                field.setLength(0);
+            } else {
+                field.append(character);
+            }
+        }
+        if (escaped) {
+            throw invalidRow(CREDIT_HISTORY_FILE, lineNumber,
+                    "unfinished escape sequence");
+        }
+        if (fieldCount != fields.length - 1) {
+            throw invalidRow(CREDIT_HISTORY_FILE, lineNumber, "expected 4 fields");
+        }
+        fields[fieldCount] = field.toString();
+        return fields;
+    }
+
+    private String escapeHistoryField(String value) {
+        StringBuilder escaped = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char character = value.charAt(i);
+            if (character == '\\') {
+                escaped.append("\\\\");
+            } else if (character == '|') {
+                escaped.append("\\|");
+            } else if (character == '\n') {
+                escaped.append("\\n");
+            } else if (character == '\r') {
+                escaped.append("\\r");
+            } else {
+                escaped.append(character);
+            }
+        }
+        return escaped.toString();
     }
 
     private void validateArray(Object[] values, int count, int maxCount, String name)

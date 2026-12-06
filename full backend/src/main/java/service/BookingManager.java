@@ -12,13 +12,15 @@ import model.Student;
 import storage.FileStorageManager;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 public class BookingManager {
     private static final int NO_SHOW_CREDIT_PENALTY = 15;
     private static final int MAX_FACILITIES = 50;
-    private static final int MAX_STUDENTS = 200;
+    private static final int MAX_STUDENTS = 1000;
     private static final int MAX_BOOKINGS = 500;
+    private static final int MAX_CREDIT_HISTORY = 2000;
 
     private final Facility[] facilities = new Facility[MAX_FACILITIES];
     private int facilityCount = 0;
@@ -26,6 +28,11 @@ public class BookingManager {
     private int studentCount = 0;
     private final Booking[] bookings = new Booking[MAX_BOOKINGS];
     private int bookingCount = 0;
+    private final String[] historyStudentIds = new String[MAX_CREDIT_HISTORY];
+    private final String[] historyTimestamps = new String[MAX_CREDIT_HISTORY];
+    private final int[] historyDeltas = new int[MAX_CREDIT_HISTORY];
+    private final String[] historyReasons = new String[MAX_CREDIT_HISTORY];
+    private int historyCount = 0;
     private final FileStorageManager storageManager;
 
     public BookingManager() throws IOException {
@@ -132,14 +139,21 @@ public class BookingManager {
     }
 
     public synchronized int releaseOverdueBookings() throws IOException {
+        int confirmedCount = 0;
         for (int i = 0; i < bookingCount; i++) {
             Booking booking = bookings[i];
-            if ("CONFIRMED".equals(booking.getStatus())
-                    && findStudentById(booking.getStudentId()) == null) {
+            if (!"CONFIRMED".equals(booking.getStatus())) {
+                continue;
+            }
+            if (findStudentById(booking.getStudentId()) == null) {
                 throw new IllegalStateException(
                         "Booking " + booking.getBookingId()
                                 + " references missing student " + booking.getStudentId());
             }
+            confirmedCount++;
+        }
+        if (historyCount + confirmedCount > MAX_CREDIT_HISTORY) {
+            throw new IOException("Credit history capacity has been reached.");
         }
 
         int releasedCount = 0;
@@ -151,6 +165,11 @@ public class BookingManager {
             Student student = findStudentById(booking.getStudentId());
             booking.setStatus("CANCELLED_NO_SHOW");
             student.deductCredit(NO_SHOW_CREDIT_PENALTY);
+            appendCreditHistory(
+                    booking.getStudentId(),
+                    -NO_SHOW_CREDIT_PENALTY,
+                    "No-show penalty for booking " + booking.getBookingId()
+                            + " (" + booking.getFacilityId() + ")");
             releasedCount++;
         }
 
@@ -265,6 +284,64 @@ public class BookingManager {
         return student.getCreditScore();
     }
 
+    public synchronized String getStudentDetailsJson(String studentId) {
+        Student student = findStudentById(studentId);
+        if (student == null) {
+            throw new IllegalArgumentException("Unknown student: " + studentId);
+        }
+
+        StringBuilder json = new StringBuilder("{\"studentId\":");
+        jsonString(json, student.getUserId());
+        json.append(",\"name\":");
+        jsonString(json, student.getName());
+        json.append(",\"creditScore\":").append(student.getCreditScore())
+                .append(",\"history\":[");
+        boolean firstEntry = true;
+        for (int i = 0; i < historyCount; i++) {
+            if (!studentId.equals(historyStudentIds[i])) {
+                continue;
+            }
+            if (!firstEntry) {
+                json.append(',');
+            }
+            json.append("{\"timestamp\":");
+            jsonString(json, historyTimestamps[i]);
+            json.append(",\"delta\":").append(historyDeltas[i])
+                    .append(",\"reason\":");
+            jsonString(json, historyReasons[i]);
+            json.append('}');
+            firstEntry = false;
+        }
+        return json.append("]}").toString();
+    }
+
+    public synchronized String updateStudentCreditScore(
+            String studentId, int newScore, String reason) throws IOException {
+        Student student = findStudentById(studentId);
+        if (student == null) {
+            throw new IllegalArgumentException("Unknown student: " + studentId);
+        }
+        if (newScore < 0 || newScore > 100) {
+            throw new IllegalArgumentException("Credit score must be between 0 and 100.");
+        }
+        if (reason == null) {
+            throw new IllegalArgumentException("Adjustment reason must not be null.");
+        }
+        if (historyCount >= MAX_CREDIT_HISTORY) {
+            throw new IOException("Credit history capacity has been reached.");
+        }
+
+        int delta = newScore - student.getCreditScore();
+        if (delta > 0) {
+            student.addCredit(delta);
+        } else if (delta < 0) {
+            student.deductCredit(-delta);
+        }
+        appendCreditHistory(studentId, delta, "Admin adjustment: " + reason);
+        persistAll();
+        return getStudentDetailsJson(studentId);
+    }
+
     private void loadStoredData() throws IOException {
         Facility[] storedFacilities = storageManager.loadFacilities();
         Student[] storedStudents = storageManager.loadStudents();
@@ -296,17 +373,35 @@ public class BookingManager {
             }
             bookings[bookingCount++] = storedBookings[i];
         }
+        historyCount = storageManager.loadCreditHistory(
+                historyStudentIds, historyTimestamps, historyDeltas, historyReasons);
     }
 
     private boolean addSeedDataIfMissing() throws IOException {
         boolean changed = false;
-        if (findStudentById("S001") == null) {
-            addStudent(new Student("S001", "Chong", 100));
-            changed = true;
-        }
-        if (findStudentById("S002") == null) {
-            addStudent(new Student("S002", "Ren Kit", 55));
-            changed = true;
+        for (int studentNumber = 1; studentNumber <= 999; studentNumber++) {
+            String number = studentNumber < 10
+                    ? "00" + studentNumber
+                    : studentNumber < 100
+                    ? "0" + studentNumber
+                    : Integer.toString(studentNumber);
+            String studentId = "S" + number;
+            String name;
+            int creditScore;
+            if (studentNumber == 1) {
+                name = "Chong";
+                creditScore = 100;
+            } else if (studentNumber == 2) {
+                name = "Ren Kit";
+                creditScore = 55;
+            } else {
+                name = "Student " + number;
+                creditScore = 100;
+            }
+            if (findStudentById(studentId) == null) {
+                addStudent(new Student(studentId, name, creditScore));
+                changed = true;
+            }
         }
 
         if (findFacilityById("F01") == null) {
@@ -503,6 +598,24 @@ public class BookingManager {
         storageManager.saveFacilities(facilities, facilityCount);
         storageManager.saveStudents(students, studentCount);
         storageManager.saveBookings(bookings, bookingCount);
+        storageManager.saveCreditHistory(
+                historyStudentIds,
+                historyTimestamps,
+                historyDeltas,
+                historyReasons,
+                historyCount);
+    }
+
+    private void appendCreditHistory(String studentId, int delta, String reason)
+            throws IOException {
+        if (historyCount >= MAX_CREDIT_HISTORY) {
+            throw new IOException("Credit history capacity has been reached.");
+        }
+        historyStudentIds[historyCount] = studentId;
+        historyTimestamps[historyCount] = LocalDateTime.now().toString();
+        historyDeltas[historyCount] = delta;
+        historyReasons[historyCount] = reason;
+        historyCount++;
     }
 
     private void jsonString(StringBuilder json, String value) {

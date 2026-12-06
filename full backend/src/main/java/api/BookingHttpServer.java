@@ -71,7 +71,9 @@ public class BookingHttpServer {
         Parameters parameters = parseQuery(exchange.getRequestURI().getRawQuery());
 
         if ("POST".equalsIgnoreCase(method)
-                && ("/api/bookings".equals(path) || "/api/checkin".equals(path))) {
+                && ("/api/bookings".equals(path)
+                || "/api/checkin".equals(path)
+                || "/api/admin/credit".equals(path))) {
             Parameters bodyParameters = parseJsonRequestBody(exchange);
             for (int i = 0; i < bodyParameters.paramCount; i++) {
                 parameters.putParam(bodyParameters.keys[i], bodyParameters.values[i]);
@@ -105,6 +107,19 @@ public class BookingHttpServer {
         } else if ("/api/ai-insights".equals(path) && "GET".equalsIgnoreCase(method)) {
             sendJson(exchange, 200,
                     "{\"insights\":" + jsonString(bookingManager.getAiInsights()) + "}");
+        } else if ("/api/student".equals(path) && "GET".equalsIgnoreCase(method)) {
+            sendJson(exchange, 200, bookingManager.getStudentDetailsJson(
+                    required(parameters, "studentId")));
+        } else if ("/api/admin/credit".equals(path)
+                && "POST".equalsIgnoreCase(method)) {
+            String reason = parameters.getParam("reason");
+            if (reason == null) {
+                reason = "Manual adjustment by Admin";
+            }
+            sendJson(exchange, 200, bookingManager.updateStudentCreditScore(
+                    required(parameters, "studentId"),
+                    integerParameter(parameters, "newScore"),
+                    reason));
         } else if (isKnownPath(path)) {
             exchange.getResponseHeaders().set("Allow", allowedMethods(path));
             sendJson(exchange, 405, errorJson("Method not allowed."));
@@ -206,7 +221,9 @@ public class BookingHttpServer {
                 || "/api/checkin".equals(path)
                 || "/api/simulate-timeout".equals(path)
                 || "/api/stats".equals(path)
-                || "/api/ai-insights".equals(path);
+                || "/api/ai-insights".equals(path)
+                || "/api/student".equals(path)
+                || "/api/admin/credit".equals(path);
     }
 
     private static String allowedMethods(String path) {
@@ -215,8 +232,12 @@ public class BookingHttpServer {
         }
         if ("/api/facilities".equals(path)
                 || "/api/stats".equals(path)
-                || "/api/ai-insights".equals(path)) {
+                || "/api/ai-insights".equals(path)
+                || "/api/student".equals(path)) {
             return "GET, OPTIONS";
+        }
+        if ("/api/admin/credit".equals(path)) {
+            return "POST, OPTIONS";
         }
         return "POST, OPTIONS";
     }
