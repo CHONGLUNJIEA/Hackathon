@@ -386,18 +386,8 @@ public class BookingManager {
                     ? "0" + studentNumber
                     : Integer.toString(studentNumber);
             String studentId = "S" + number;
-            String name;
-            int creditScore;
-            if (studentNumber == 1) {
-                name = "Chong";
-                creditScore = 100;
-            } else if (studentNumber == 2) {
-                name = "Ren Kit";
-                creditScore = 55;
-            } else {
-                name = "Student " + number;
-                creditScore = 100;
-            }
+            String name = "Student " + number;
+            int creditScore = 100;
             if (findStudentById(studentId) == null) {
                 addStudent(new Student(studentId, name, creditScore));
                 changed = true;

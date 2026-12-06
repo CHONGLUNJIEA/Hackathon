@@ -43,8 +43,11 @@ public class ConsoleDemoTest {
         }
 
         System.out.println("\n[3] Low-credit booking blocked");
+        manager.updateStudentCreditScore(
+                "S002", 55, "Test low-credit threshold");
         System.out.println("Input: studentId=S002, facilityId=F03, "
                 + "date=" + testDate + ", startHour=9, endHour=11, groupSize=2");
+        System.out.println("Prepared S002 with credit score 55 for the threshold test.");
         try {
             manager.createBooking("S002", "F03", testDate, 9, 11, 2);
             throw new IllegalStateException(
@@ -128,7 +131,7 @@ public class ConsoleDemoTest {
         private int historyCount;
 
         private DemoStorageManager() throws IOException {
-            students[studentCount++] = new Student("S003", "Alex", 100);
+            students[studentCount++] = new Student("S003", "Student 003", 100);
         }
 
         @Override
